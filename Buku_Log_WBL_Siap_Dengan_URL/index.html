@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Buku Log WBL</title>
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--ink:#172033;--muted:#68738a;--line:#e5e9f2;--accent:#315efb;--green:#13845b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,Segoe UI,Arial,sans-serif}
+header{background:linear-gradient(125deg,#172554,#315efb);color:#fff;padding:28px 20px 62px}
+.wrap{max-width:980px;margin:auto;padding:0 18px}header h1{margin:0;font-size:clamp(25px,5vw,36px)}header p{margin:7px 0 0;color:#dbe5ff}
+main{margin:-38px auto 50px;position:relative}.panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;margin-bottom:18px;box-shadow:0 8px 28px #1b2c5010}
+.tabs{display:flex;gap:8px;margin-bottom:18px}.tab{border:0;border-radius:10px;padding:10px 16px;background:#eef1f8;color:#34405a;font-weight:650;cursor:pointer}.tab.active{background:var(--accent);color:#fff}
+h2{font-size:20px;margin:0 0 16px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.field{display:flex;flex-direction:column;gap:6px}.full{grid-column:1/-1}label{font-weight:650;font-size:13px;color:#44506a}
+input,select,textarea{width:100%;border:1px solid #d9dfeb;border-radius:10px;padding:12px;background:#fff;color:var(--ink);font:inherit;outline:none}input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px #315efb18}textarea{min-height:115px;resize:vertical}
+button.primary{background:var(--accent);color:white;border:0;border-radius:11px;padding:12px 18px;font-weight:700;cursor:pointer}button:disabled{opacity:.55;cursor:wait}.hint{font-size:12px;color:var(--muted)}.status{margin-top:12px;font-size:13px;color:var(--muted);min-height:20px}.status.ok{color:var(--green)}.status.err{color:#c0392b}
+.toolbar{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:14px}.toolbar input{max-width:300px}
+.entry{border:1px solid var(--line);border-radius:13px;padding:15px;margin-top:10px}.entry-top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.entry strong{font-size:15px}.date{font-size:12px;color:var(--muted)}.entry p{margin:9px 0 0;white-space:pre-wrap;color:#3f4b62}
+.empty{text-align:center;padding:28px;color:var(--muted);border:1px dashed #cfd6e4;border-radius:12px}
+@media(max-width:650px){.grid{grid-template-columns:1fr}.full{grid-column:auto}.panel{padding:17px}.tabs{width:100%}.tab{flex:1}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>Buku Log WBL</h1><p>Rekod aktiviti kerja dan semak sejarah log anda.</p></div></header>
+<main class="wrap">
+<section class="panel">
+<div class="tabs"><button class="tab active" id="tabAdd" onclick="showTab('add')">Tambah Log</button><button class="tab" id="tabHistory" onclick="showTab('history')">Sejarah Log</button></div>
+<div id="addView">
+<h2>Rekod aktiviti</h2>
+<form id="logForm">
+<div class="grid">
+<div class="field full"><label for="activity">Aktiviti / Tugasan</label>
+<select id="activity" required>
+<option value="">-- Pilih aktiviti --</option>
+<option>Buat tayar silikon</option><option>Buat rim G25</option><option>Buat sensor edge sensor</option><option value="Lain-lain">Lain-lain (isi sendiri)</option>
+</select></div>
+<div class="field full" id="customWrap" hidden><label for="customActivity">Nama aktiviti baharu</label><input id="customActivity" placeholder="Contoh: pemasangan motor DC"></div>
+<div class="field"><label for="logDate">Tarikh</label><input id="logDate" type="date" required></div>
+<div class="field"><label for="logTime">Masa</label><input id="logTime" type="time" required></div>
+<div class="field full"><label for="description">Penerangan kerja / apa yang dibuat</label><textarea id="description" placeholder="Terangkan kerja yang dilakukan..." required></textarea></div>
+<div class="field full"><label for="remark">Catatan (pilihan)</label><input id="remark" placeholder="Contoh: Berjaya / perlu penambahbaikan"></div>
+<div class="field full"><button class="primary" id="saveBtn" type="submit">Simpan ke Google Sheets</button><div class="hint">Tarikh dan masa diisi secara automatik. Anda boleh ubah sebelum simpan.</div></div>
+</div></form><div id="saveStatus" class="status"></div>
+</div>
+<div id="historyView" hidden>
+<div class="toolbar"><h2 style="margin:0">Sejarah log</h2><button class="primary" type="button" onclick="loadHistory()">Muat semula</button></div>
+<input id="search" placeholder="Cari aktiviti atau penerangan..." oninput="renderHistory()" style="margin-bottom:12px">
+<div id="historyList"><div class="empty">Tekan “Muat semula” untuk melihat rekod daripada Google Sheets.</div></div>
+<div id="historyStatus" class="status"></div>
+</div>
+</section>
+<p class="hint" style="text-align:center">Buku Log WBL · Data disimpan dalam Google Sheets anda.</p>
+</main>
+<script>
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzgK0IlU7CU3gN1i7um7JIdCMreIiMT79wrotyY3b5T4gr_3npK16az89dcUbn4gqAyDg/exec";
+let historyRows=[];
+const $=id=>document.getElementById(id);
+function localDateTime(){
+ const now=new Date(), offset=now.getTimezoneOffset()*60000, local=new Date(now-offset);
+ return {date:local.toISOString().slice(0,10),time:local.toISOString().slice(11,16)};
+}
+function setNow(){const v=localDateTime();$('logDate').value=v.date;$('logTime').value=v.time}
+setNow();
+$('activity').addEventListener('change',()=>{$('customWrap').hidden=$('activity').value!=='Lain-lain';$('customActivity').required=!$('customWrap').hidden});
+function showTab(which){
+ const add=which==='add';$('addView').hidden=!add;$('historyView').hidden=add;
+ $('tabAdd').classList.toggle('active',add);$('tabHistory').classList.toggle('active',!add);
+ if(!add)loadHistory();
+}
+$('logForm').addEventListener('submit',async e=>{
+ e.preventDefault();const status=$('saveStatus'),btn=$('saveBtn');
+ const activity=$('activity').value==='Lain-lain'?$('customActivity').value.trim():$('activity').value;
+ const payload={activity,date:$('logDate').value,time:$('logTime').value,description:$('description').value.trim(),remark:$('remark').value.trim()};
+ if(!activity){status.className='status err';status.textContent='Sila pilih atau masukkan aktiviti.';return}
+ btn.disabled=true;status.className='status';status.textContent='Sedang menghantar rekod...';
+ try{
+  await fetch(SCRIPT_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload)});
+  status.className='status ok';status.textContent='Rekod telah dihantar. Buka Sejarah Log dan tekan Muat semula untuk semak rekod.';
+  $('logForm').reset();$('customWrap').hidden=true;setNow();
+ }catch(err){status.className='status err';status.textContent='Tidak berjaya menghantar data: '+err.message}
+ finally{btn.disabled=false}
+});
+async function loadHistory(){
+ const box=$('historyList'),status=$('historyStatus');
+ status.className='status';status.textContent='Sedang mengambil data...';
+ try{
+  const res=await fetch(SCRIPT_URL+'?action=list',{method:'GET',cache:'no-store'});
+  if(!res.ok)throw new Error('HTTP '+res.status);
+  const data=await res.json();historyRows=Array.isArray(data)?data:(data.rows||[]);
+  renderHistory();status.className='status ok';status.textContent=historyRows.length+' rekod ditemui.';
+ }catch(err){status.className='status err';status.textContent='Gagal membaca Google Sheets. Pastikan deployment Web App boleh diakses oleh Anyone. '+err.message;box.innerHTML='<div class="empty">Sejarah tidak dapat dimuatkan.</div>'}
+}
+function renderHistory(){
+ const q=$('search').value.toLowerCase(),box=$('historyList');
+ const rows=historyRows.filter(r=>[r.activity,r.description,r.remark,r.date,r.time].join(' ').toLowerCase().includes(q)).reverse();
+ if(!rows.length){box.innerHTML='<div class="empty">Tiada rekod dijumpai.</div>';return}
+ box.innerHTML=rows.map(r=>`<article class="entry"><div class="entry-top"><strong>${esc(r.activity||'Aktiviti')}</strong><span class="date">${esc(r.date||'')} ${esc(r.time||'')}</span></div><p>${esc(r.description||'')}</p>${r.remark?`<p><b>Catatan:</b> ${esc(r.remark)}</p>`:''}</article>`).join('');
+}
+function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+</script>
+</body></html>
